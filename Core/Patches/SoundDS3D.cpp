@@ -786,7 +786,7 @@ void DS3D_StoreSpatial(CSoundObject *pso) {
 
   if (pso->so_penEntity != NULL) {
     const BOOL bVolumetric = ((pso->so_slFlags & SOF_VOLUMETRIC) != 0) || (pso->so_psdcDecoder != NULL);
-    // 07 s14.3 item 2: the beta's mask 0x58 = LOCAL|MUSIC|VOICE; Steam has no voice
+    // beta mask 0x58 = LOCAL|MUSIC|0x40 (voice); Steam has no voice
     // flag, so the mapping is LOCAL|MUSIC = 0x50
     const BOOL bNoFilter = (pso->so_slFlags & (SOF_LOCAL|SOF_MUSIC)) != 0;
 
@@ -829,7 +829,7 @@ void DS3D_StoreSpatial(CSoundObject *pso) {
         } else if (fVolBias < 1.0f && fAbsDelta > 0.001f) {
           const FLOAT3D vFront(0.0f, 0.0f, -1.0f);
           FLOAT3D vN = vDirR / fAbsDelta;
-          FLOAT fDot = -vN(3); // dot(n, front) - 99 #5 / 07 s14.4 (ACos(n.z) is a misread)
+          FLOAT fDot = -vN(3); // dot(n, front) - 99 #5 / 02 s3 (volumetric blend: HYPOTHESIS, not re-derived from the beta binary)
 
           FLOAT3D vPlane = vN * vFront; // rotation axis in the horizontal plane
           FLOAT fPlaneLen = vPlane.Length();
@@ -1061,7 +1061,7 @@ static DS3DShadow *DS3D_FindLowestLive(void) {
 };
 
 // 04 s3/s4 - beta per-frame drive order (PlayBuffers): stored volume descending, then
-// distance ascending (comparator FUN_10081f00 / LC SoundLibrary.cpp:1018-1042)
+// distance ascending (comparator FUN_10081f00)
 struct DS3DDriveEntry {
   CSoundObject *pso;
   FLOAT fVolume;
