@@ -555,6 +555,8 @@ static FLOAT GetSwitchSpeed(void) {
 static void SetSwitchAnimSpeed(CModelObject &mo, INDEX iAnim) {
   CAnimData *pad = mo.GetData();
   if (pad == NULL) return;
+  // SetSpeed() does not range-check the animation index (m_iAnim can be stale)
+  if (iAnim < 0 || iAnim >= pad->GetAnimsCt()) return;
 
   const FLOAT fSpeed = GetSwitchSpeed();
   const CTFileName &fnModel = pad->GetName();
