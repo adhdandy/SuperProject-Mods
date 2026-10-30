@@ -58,6 +58,22 @@ lands under a Steam library (`steamapps\common`). `testbed\` is a junction into 
 live Steam install, so the default staging target is `..\deploy\Bin`; copy the
 staged files into the testbed yourself.
 
+## Release package
+After a successful build, `package_release.ps1` collects the outputs into the
+archive that is handed out (same layout as the hand-made `TSE1.07_YYYY_MM_DD.zip`):
+`Bin\` + `Bin\DebugFiles\*.map` + `Bin\Plugins\`, `Mods\` from `Builds\<game>\Mods`,
+and `SE1_ClassicsPatch.gro` repacked from `Resources\`. Nothing is copied into the
+game; the archive is written to the workspace root.
+
+    .\package_release.ps1                          # -> ..\TSE1.07_<today>.zip
+    .\package_release.ps1 -Config Release_TFE105   # -> ..\TFE1.05_<today>.zip
+    .\package_release.ps1 -Date 2026_11_02 -Force  # fixed date, overwrite
+    .\package_release.ps1 -KeepStage               # keep the staging folder
+
+Requires 7-Zip (`7z.exe` in `PATH` or installed in the default folder); the repo's
+`Resources\SE1_ClassicsPatch.gro` is never modified, the GRO is updated on a copy
+in the temp staging folder. The script warns if sources are newer than the build.
+
 ## Known quirks
 - `.vcxproj` `PlatformToolset` for `Release_TSE107` is `v60` (other configs `v120`).
 - Full-solution builds need the projects' MFC/ATL resources (e.g. `afxres.h`).
