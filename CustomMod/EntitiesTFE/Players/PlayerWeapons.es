@@ -175,6 +175,7 @@ static FLOAT wpn_fFX[MAX_WEAPONS+1];  // firing source
 static FLOAT wpn_fFY[MAX_WEAPONS+1];
 //static FLOAT wpn_fFZ[MAX_WEAPONS+1];
 static INDEX wpn_iCurrent;
+static FLOAT wpn_fSwitchSpeed = 1.0f;
 extern FLOAT hud_tmWeaponsOnScreen;
 extern FLOAT wpn_fRecoilSpeed[17];
 extern FLOAT wpn_fRecoilLimit[17];
@@ -409,6 +410,7 @@ void CPlayerWeapons_Precache(ULONG ulAvailable)
 void CPlayerWeapons_Init(void) {
   // declare weapon position controls
   _pShell->DeclareSymbol("user INDEX wpn_iCurrent;", &wpn_iCurrent);
+  _pShell->DeclareSymbol("persistent user FLOAT wpn_fSwitchSpeed;", &wpn_fSwitchSpeed);
 
   #include "Common/WeaponPositions.h"
   
@@ -477,6 +479,54 @@ void DecAmmo(INDEX &ctAmmo, INDEX iDec = 1)
   if (!GetSP()->sp_bInfiniteAmmo) {
     ctAmmo-=iDec;
   }
+}
+
+#define WPN_SWITCHSPEED_MIN 0.5f
+#define WPN_SWITCHSPEED_MAX 3.0f
+#define WPN_SWITCHCACHE 128
+
+struct CWeaponSwitchAnim {
+  CTFileName wsa_fnModel;
+  INDEX wsa_iAnim;
+  TIME wsa_tmBase;
+};
+
+static CWeaponSwitchAnim _awsSwitchAnims[WPN_SWITCHCACHE];
+static INDEX _ctSwitchAnims = 0;
+
+static FLOAT GetSwitchSpeed(void) {
+  if (!GetSP()->sp_bSinglePlayer) return 1.0f;
+  if (wpn_fSwitchSpeed < WPN_SWITCHSPEED_MIN) return WPN_SWITCHSPEED_MIN;
+  if (wpn_fSwitchSpeed > WPN_SWITCHSPEED_MAX) return WPN_SWITCHSPEED_MAX;
+  return wpn_fSwitchSpeed;
+}
+
+static void SetSwitchAnimSpeed(CModelObject &mo, INDEX iAnim) {
+  CAnimData *pad = mo.GetData();
+  if (pad == NULL) return;
+
+  const FLOAT fSpeed = GetSwitchSpeed();
+  const CTFileName &fnModel = pad->GetName();
+  CWeaponSwitchAnim *pws = NULL;
+
+  for (INDEX i = 0; i < _ctSwitchAnims; i++) {
+    if (_awsSwitchAnims[i].wsa_fnModel == fnModel && _awsSwitchAnims[i].wsa_iAnim == iAnim) {
+      pws = &_awsSwitchAnims[i];
+      break;
+    }
+  }
+
+  if (pws == NULL) {
+    if (_ctSwitchAnims >= WPN_SWITCHCACHE) return;
+    pws = &_awsSwitchAnims[_ctSwitchAnims++];
+    pws->wsa_fnModel = fnModel;
+    pws->wsa_iAnim = iAnim;
+    CAnimInfo ai;
+    pad->GetAnimInfo(iAnim, ai);
+    pws->wsa_tmBase = ai.ai_SecsPerFrame;
+  }
+
+  pad->SetSpeed(iAnim, pws->wsa_tmBase / fSpeed);
 }
 %}
 
@@ -3354,6 +3404,8 @@ procedures:
     if (m_iCurrentWeapon==WEAPON_NONE) {
       return EEnd();
     }
+
+    SetSwitchAnimSpeed(m_moWeapon, m_iAnim);
       
     // --->>>  COLT -> DOUBLE COLT SPECIFIC  <<<---
     if (m_iCurrentWeapon==WEAPON_COLT && m_iWantedWeapon==WEAPON_DOUBLECOLT) {
@@ -3362,6 +3414,7 @@ procedures:
 
     // --->>>  DOUBLE COLT SPECIFIC  <<<---
     if (m_iCurrentWeapon==WEAPON_DOUBLECOLT) {
+      SetSwitchAnimSpeed(m_moWeaponSecond, m_iAnim);
       m_moWeaponSecond.PlayAnim(m_iAnim, 0);
     }
 
@@ -3462,6 +3515,8 @@ procedures:
     CPlayerAnimator &plan = (CPlayerAnimator&)*((CPlayer&)*m_penPlayer).m_penAnimator;
     plan.BodyPullAnimation();
 
+    SetSwitchAnimSpeed(m_moWeapon, m_iAnim);
+
     // --->>>  DOUBLE COLT -> COLT SPECIFIC  <<<---
     if (m_iPreviousWeapon==WEAPON_DOUBLECOLT && m_iCurrentWeapon==WEAPON_COLT) {
       // mark that weapon change has ended
@@ -3471,6 +3526,7 @@ procedures:
 
     // --->>>  DOUBLE COLT SPECIFIC  <<<---
     if (m_iCurrentWeapon==WEAPON_DOUBLECOLT) {
+      SetSwitchAnimSpeed(m_moWeaponSecond, m_iAnim);
       m_moWeaponSecond.PlayAnim(m_iAnim, 0);
     }
 
