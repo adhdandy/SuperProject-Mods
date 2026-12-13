@@ -62,6 +62,10 @@ static void DS3D_EmulationTypeChanged(INDEX);
 // count so a user can confirm the plugin is doing something without guessing.
 static void DS3D_SpatialModeChanged(INDEX);
 
+// Move currently playing sounds between the shadow path and the stock mixer when the
+// mode cvar changes, so a live 0/1 toggle is audible immediately.
+static void DS3D_ApplyModeChange(void);
+
 // 08 s2/s11 step 1 - declared once here; called from the plugin startup. Default
 // snd_bDS3DSpatial = 0: nothing in this subsystem runs, behavior is vanilla.
 void SoundDS3D_Init(void) {
@@ -108,9 +112,14 @@ static se1::map<CSoundData *, DS3DTemplate> _mapTemplates;
 // NOT routed through the D8 silence gate)
 static se1::map<CSoundData *, FLOAT> _mapSameRunning;
 
+// 08 s9 - listener parameters applied once per (re)initialized device
+static BOOL _bDS3DListenerApplied = FALSE;
+
 // snd_bDS3DSpatial post: handler - prints the new state and how many sounds are
 // currently shadowed. Reads the cvar global (the argument is the address of its value).
 static void DS3D_SpatialModeChanged(INDEX) {
+  DS3D_ApplyModeChange();
+
   if (!_snd_bDS3DSpatial) {
     CPrintF("DS3D: snd_bDS3DSpatial OFF\n");
     return;
@@ -123,9 +132,6 @@ static void DS3D_SpatialModeChanged(INDEX) {
 
   CPrintF("DS3D: snd_bDS3DSpatial ON (%d shadowed sounds)\n", (INDEX)_mapShadows.size());
 };
-
-// 08 s9 - listener parameters applied once per (re)initialized device
-static BOOL _bDS3DListenerApplied = FALSE;
 
 // G6 - a SetFormat pre-release marks the device as dying; the post section re-applies
 // the listener params (they are ours, 99 #1) or drops every shadow when the listener
@@ -346,6 +352,38 @@ static void DS3D_DropToSoftware(DS3DShadow *psh) {
   DS3D_RemoveEntry(psh->psoOwner);
 };
 
+// Mode switch migration: OFF releases every shadow back to the stock mixer (from its
+// synced offset); ON registers everything already playing so the change is audible
+// without waiting for the next Play.
+static void DS3D_ApplyModeChange(void) {
+  if (_pSound == NULL) return;
+
+  CTSingleLock slSounds(&_pSound->sl_csSound, TRUE);
+
+  if (!_snd_bDS3DSpatial) {
+    while (!_mapShadows.empty()) {
+      DS3D_DropToSoftware(_mapShadows.begin()->second);
+    }
+    return;
+  }
+
+  if (!_bDS3DHooksOk) return;
+
+  FOREACHINLIST(CSoundData, sd_Node, _pSound->sl_ClhAwareList, itData) {
+    CSoundData *psd = itData;
+
+    FOREACHINLIST(CSoundObject, so_Node, psd->sd_ClhLinkList, itObj) {
+      CSoundObject *pso = itObj;
+
+      if (!(pso->so_slFlags & SOF_PLAY)) continue;
+      if (pso->so_pCsdLink == NULL) continue;
+      if (DS3D_Find(pso) != NULL) continue;
+
+      DS3D_OnPlayPre(pso, pso->so_pCsdLink, pso->so_slFlags);
+    }
+  }
+};
+
 // 08 s8 - new entry with the stored fields initialized to parked (02 s1; 07 s13 item 18)
 static DS3DShadow *DS3D_NewShadow(CSoundObject *pso) {
   DS3DShadow *psh = new DS3DShadow;
@@ -498,7 +536,10 @@ static BOOL DS3D_CommitShadow(DS3DShadow *psh) {
     if (FAILED(pbuf->QueryInterface(_iidKsPropertySet, (void **)&pKsProps))) pKsProps = NULL;
   }
 
-  // 99 #16 - HEADRELATIVE (positions are precomputed in listener space), immediate
+  // 99 #16 - HEADRELATIVE (positions are precomputed in listener space), immediate.
+  // Value 1: dsoal is built against MinGW headers (NORMAL=0, HEADRELATIVE=1, DISABLE=2)
+  // so it reads HEADRELATIVE; native dsound reads NORMAL, which is equivalent while the
+  // listener sits at the origin with identity orientation. 2 would mean DISABLE to dsoal.
   if (FAILED(pbuf3D->SetMode(DS3DMODE_HEADRELATIVE, DS3D_IMMEDIATE))) {
     if (pKsProps != NULL) pKsProps->Release();
     pbuf3D->Release();
