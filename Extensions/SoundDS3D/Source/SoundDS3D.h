@@ -120,7 +120,7 @@ void DS3D_OnSetFormatPost(void); // 08 s3 G6 - listener re-apply or forced disab
 void DS3D_OnMute(void);
 
 // 08 s11 step 3 - the P_MixSound skip (D1: table membership && bBypass), the spatial
-// store pass after the original P_UpdateSounds and the per-frame driver tail after it
+// store pass before the original P_UpdateSounds and the per-frame driver tail after it
 // (08 s4 steps 4-9 + one CommitDeferredSettings per frame)
 BOOL DS3D_IsShadowBypassed(CSoundObject *pso);
 void DS3D_StoreAllSpatial(void);

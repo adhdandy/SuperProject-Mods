@@ -821,9 +821,9 @@ BOOL DS3D_IsShadowBypassed(CSoundObject *pso) {
   return psh != NULL && psh->bBypass;
 };
 
-// 08 s4 - store pass called after the original P_UpdateSounds, before the driver tail:
-// every registered shadow is 3D (DS3D_IsEligible), so the whole table is refreshed
-// under sl_csSound. No COM calls.
+// 08 s4 - store pass called at the start of the plugin's P_UpdateSounds (same ordering
+// as the engine's per-sound pass): every registered shadow is 3D (DS3D_IsEligible), so
+// the whole table is refreshed under sl_csSound. No COM calls.
 void DS3D_StoreAllSpatial(void) {
   if (_mapShadows.empty() || _pSound == NULL) return;
 

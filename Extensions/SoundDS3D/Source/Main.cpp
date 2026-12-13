@@ -76,12 +76,13 @@ void CSoundObjDSPatch::P_dtor(void) {
   (this->*pDS_dtor)();
 };
 
-// P_UpdateSounds - original first (its per-sound pass finishes and updates the engine
-// state), then the spatial store for every shadowed sound, then the s4 driver tail
+// P_UpdateSounds - spatial store for every shadowed sound first (same values and
+// ordering as the engine's per-sound P_Update3DEffects pass), then the original, then
+// the s4 driver tail
 void CSoundLibDSPatch::P_UpdateSounds(void) {
-  (this->*pDS_UpdateSounds)();
-
   DS3D_StoreAllSpatial();
+
+  (this->*pDS_UpdateSounds)();
 
   DS3D_DriverTail();
 };
